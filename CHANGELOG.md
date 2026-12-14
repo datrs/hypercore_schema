@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Bump `blake2` to 0.11 and `ed25519-dalek` to 3.0.
+- **Breaking:** `Hash` now derefs to `hybrid_array::Array<u8, U32>` instead of
+  `generic_array::GenericArray<u8, U32>`, following `blake2` 0.11. `Hash::as_bytes` is unchanged.
 
 ### Removed
 
