@@ -14,15 +14,13 @@ Types shared between `hypercore` and `hypercore-protocol`
 )]
 
 use blake2::{
-    Blake2b, Blake2bMac, Digest,
-    digest::{FixedOutput, generic_array::GenericArray, typenum::U32},
+    Blake2b, Digest,
+    digest::{array::Array, consts::U32},
 };
-use byteorder::{BigEndian, WriteBytesExt};
 use compact_encoding::{
     CompactEncoding, EncodingError, FixedWidthEncoding, VecEncodable, as_array, encoded_size_usize,
     map_decode, map_encode, sum_encoded_size, to_encoded_bytes,
 };
-use ed25519_dalek::VerifyingKey;
 use merkle_tree_stream::{Node as NodeTrait, NodeKind, NodeParts};
 use pretty_hash::fmt as pretty_fmt;
 
@@ -30,13 +28,11 @@ use std::{
     cmp::Ordering,
     convert::AsRef,
     fmt::{self, Display},
-    mem,
 };
 // https://en.wikipedia.org/wiki/Merkle_tree#Second_preimage_attack
 const LEAF_TYPE: [u8; 1] = [0x00];
 const PARENT_TYPE: [u8; 1] = [0x01];
 const ROOT_TYPE: [u8; 1] = [0x02];
-const HYPERCORE: [u8; 9] = *b"hypercore";
 
 /// These the output of, see `hash_namespace` test below for how they are produced
 /// https://github.com/holepunchto/hypercore/blob/cf08b72f14ed7d9ef6d497ebb3071ee0ae20967e/lib/caps.js#L16
@@ -45,7 +41,7 @@ pub const TREE: [u8; 32] = [
     0x8B, 0x5A, 0xAD, 0x8B, 0x58, 0x81, 0xBF, 0xC0, 0xAD, 0xB5, 0xEF, 0x38, 0xA3, 0x27, 0x5B, 0x9C,
 ];
 
-pub(crate) type Blake2bResult = GenericArray<u8, U32>;
+pub(crate) type Blake2bResult = Array<u8, U32>;
 type Blake2b256 = Blake2b<U32>;
 
 /// `BLAKE2b` hash.
@@ -55,74 +51,8 @@ pub struct Hash {
 }
 
 impl Hash {
-    /// Hash a `Leaf` node.
-    #[expect(dead_code)]
-    pub(crate) fn from_leaf(data: &[u8]) -> Self {
-        let size = u64_as_be(data.len() as u64);
-
-        let mut hasher = Blake2b256::new();
-        hasher.update(LEAF_TYPE);
-        hasher.update(size);
-        hasher.update(data);
-
-        Self {
-            hash: hasher.finalize(),
-        }
-    }
-
-    /// Hash two `Leaf` nodes hashes together to form a `Parent` hash.
-    #[expect(dead_code)]
-    pub(crate) fn from_hashes(left: &Node, right: &Node) -> Self {
-        let (node1, node2) = if left.index <= right.index {
-            (left, right)
-        } else {
-            (right, left)
-        };
-
-        let size = u64_as_be(node1.length + node2.length);
-
-        let mut hasher = Blake2b256::new();
-        hasher.update(PARENT_TYPE);
-        hasher.update(size);
-        hasher.update(node1.hash());
-        hasher.update(node2.hash());
-
-        Self {
-            hash: hasher.finalize(),
-        }
-    }
-
     /// Hash a public key. Useful to find the key you're looking for on a public
     /// network without leaking the key itself.
-    #[expect(dead_code)]
-    pub(crate) fn for_discovery_key(public_key: VerifyingKey) -> Self {
-        let mut hasher =
-            Blake2bMac::<U32>::new_with_salt_and_personal(public_key.as_bytes(), &[], &[]).unwrap();
-        blake2::digest::Update::update(&mut hasher, &HYPERCORE);
-        Self {
-            hash: hasher.finalize_fixed(),
-        }
-    }
-
-    /// Hash a vector of `Root` nodes.
-    // Called `crypto.tree()` in the JS implementation.
-    #[expect(dead_code)]
-    pub(crate) fn from_roots(roots: &[impl AsRef<Node>]) -> Self {
-        let mut hasher = Blake2b256::new();
-        hasher.update(ROOT_TYPE);
-
-        for node in roots {
-            let node = node.as_ref();
-            hasher.update(node.hash());
-            hasher.update(u64_as_be(node.index()));
-            hasher.update(u64_as_be(node.len()));
-        }
-
-        Self {
-            hash: hasher.finalize(),
-        }
-    }
-
     /// Returns a byte slice of this `Hash`'s contents.
     pub fn as_bytes(&self) -> &[u8] {
         self.hash.as_slice()
@@ -196,12 +126,6 @@ impl Hash {
             hash: hasher.finalize(),
         }
     }
-}
-
-fn u64_as_be(n: u64) -> [u8; 8] {
-    let mut size = [0u8; mem::size_of::<u64>()];
-    size.as_mut().write_u64::<BigEndian>(n).unwrap();
-    size
 }
 
 impl std::ops::Deref for Hash {
@@ -640,7 +564,85 @@ mod tests {
     use super::*;
 
     use self::data_encoding::HEXLOWER;
+    use byteorder::{BigEndian, WriteBytesExt};
     use data_encoding;
+    use std::mem;
+
+    const HYPERCORE: [u8; 9] = *b"hypercore";
+
+    fn u64_as_be(n: u64) -> [u8; 8] {
+        let mut size = [0u8; mem::size_of::<u64>()];
+        size.as_mut().write_u64::<BigEndian>(n).unwrap();
+        size
+    }
+    impl Hash {
+        pub(crate) fn for_discovery_key(public_key: ed25519_dalek::VerifyingKey) -> Self {
+            use blake2::digest::FixedOutput;
+
+            let mut hasher = blake2::Blake2bMac::<U32>::new_with_salt_and_personal(
+                Some(public_key.as_bytes()),
+                &[],
+                &[],
+            )
+            .unwrap();
+            blake2::digest::Update::update(&mut hasher, &HYPERCORE);
+            Self {
+                hash: hasher.finalize_fixed(),
+            }
+        }
+
+        /// Hash a `Leaf` node.
+        pub(crate) fn from_leaf(data: &[u8]) -> Self {
+            let size = u64_as_be(data.len() as u64);
+
+            let mut hasher = Blake2b256::new();
+            hasher.update(LEAF_TYPE);
+            hasher.update(size);
+            hasher.update(data);
+
+            Self {
+                hash: hasher.finalize(),
+            }
+        }
+
+        /// Hash two `Leaf` nodes hashes together to form a `Parent` hash.
+        pub(crate) fn from_hashes(left: &Node, right: &Node) -> Self {
+            let (node1, node2) = if left.index <= right.index {
+                (left, right)
+            } else {
+                (right, left)
+            };
+
+            let size = u64_as_be(node1.length + node2.length);
+
+            let mut hasher = Blake2b256::new();
+            hasher.update(PARENT_TYPE);
+            hasher.update(size);
+            hasher.update(node1.hash());
+            hasher.update(node2.hash());
+
+            Self {
+                hash: hasher.finalize(),
+            }
+        }
+        /// Hash a vector of `Root` nodes.
+        // Called `crypto.tree()` in the JS implementation.
+        pub(crate) fn from_roots(roots: &[impl AsRef<Node>]) -> Self {
+            let mut hasher = Blake2b256::new();
+            hasher.update(ROOT_TYPE);
+
+            for node in roots {
+                let node = node.as_ref();
+                hasher.update(node.hash());
+                hasher.update(u64_as_be(node.index()));
+                hasher.update(u64_as_be(node.len()));
+            }
+
+            Self {
+                hash: hasher.finalize(),
+            }
+        }
+    }
 
     fn hash_with_extra_byte(data: &[u8], byte: u8) -> Box<[u8]> {
         let mut hasher = Blake2b256::new();
@@ -704,7 +706,7 @@ mod tests {
 
     #[test]
     fn discovery_key_hashing() -> Result<(), ed25519_dalek::SignatureError> {
-        let public_key = VerifyingKey::from_bytes(&[
+        let public_key = ed25519_dalek::VerifyingKey::from_bytes(&[
             119, 143, 141, 149, 81, 117, 201, 46, 76, 237, 94, 79, 85, 99, 246, 155, 254, 192, 200,
             108, 198, 246, 112, 53, 44, 69, 121, 67, 102, 111, 230, 57,
         ])?;

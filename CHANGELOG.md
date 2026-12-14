@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Bump `blake2` to 0.11 and `ed25519-dalek` to 3.0.
+
 ### Removed
 
 
