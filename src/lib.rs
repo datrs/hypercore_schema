@@ -13,6 +13,9 @@ Types shared between `hypercore` and `hypercore-protocol`
     clippy::enum_glob_use
 )]
 
+mod manifest;
+pub use manifest::{DEFAULT_NAMESPACE, Manifest, ManifestSigner, Prologue};
+
 use blake2::{
     Blake2b, Digest,
     digest::{array::Array, consts::U32},
@@ -317,6 +320,8 @@ pub struct Proof {
     pub seek: Option<DataSeek>,
     /// Data updrade
     pub upgrade: Option<DataUpgrade>,
+    /// The core's manifest, if it was asked for
+    pub manifest: Option<Manifest>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
