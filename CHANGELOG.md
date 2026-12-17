@@ -11,7 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Manifest`, `ManifestSigner`, `Prologue` and `DEFAULT_NAMESPACE`, moved here from `hypercore` so
+  that `hypercore-protocol` messages can carry manifests.
+
 ### Changed
+
+- **Breaking:** `Proof` has a `manifest` field.
 
 ### Removed
 

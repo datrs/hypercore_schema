@@ -13,6 +13,9 @@ Types shared between `hypercore` and `hypercore-protocol`
     clippy::enum_glob_use
 )]
 
+mod manifest;
+pub use manifest::{DEFAULT_NAMESPACE, Manifest, ManifestSigner, Prologue};
+
 use blake2::{
     Blake2b, Digest,
     digest::{array::Array, consts::U32},
@@ -35,7 +38,7 @@ const PARENT_TYPE: [u8; 1] = [0x01];
 const ROOT_TYPE: [u8; 1] = [0x02];
 
 /// These the output of, see `hash_namespace` test below for how they are produced
-/// https://github.com/holepunchto/hypercore/blob/cf08b72f14ed7d9ef6d497ebb3071ee0ae20967e/lib/caps.js#L16
+/// <https://github.com/holepunchto/hypercore/blob/cf08b72f14ed7d9ef6d497ebb3071ee0ae20967e/lib/caps.js#L16>
 pub const TREE: [u8; 32] = [
     0x9F, 0xAC, 0x70, 0xB5, 0xC, 0xA1, 0x4E, 0xFC, 0x4E, 0x91, 0xC8, 0x33, 0xB2, 0x4, 0xE7, 0x5B,
     0x8B, 0x5A, 0xAD, 0x8B, 0x58, 0x81, 0xBF, 0xC0, 0xAD, 0xB5, 0xEF, 0x38, 0xA3, 0x27, 0x5B, 0x9C,
@@ -154,7 +157,7 @@ pub struct Node {
     // TODO make this [u8; 32] like:
     // https://github.com/holepunchto/hypercore/blob/d21ebdeca1b27eb4c2232f8af17d5ae939ee97f2/lib/messages.js#L246
     pub hash: Vec<u8>,
-    /// Number of bytes in this [`Node::data`]
+    /// Number of bytes in this node's data
     pub length: u64,
     /// Index of this nodes parent
     pub(crate) parent: u64,
@@ -317,6 +320,8 @@ pub struct Proof {
     pub seek: Option<DataSeek>,
     /// Data updrade
     pub upgrade: Option<DataUpgrade>,
+    /// The core's manifest, if it was asked for
+    pub manifest: Option<Manifest>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -656,18 +661,18 @@ mod tests {
         HEXLOWER.decode(hex.as_bytes()).unwrap()
     }
 
-    fn check_hash(hash: Hash, hex: &str) {
+    fn check_hash(hash: &Hash, hex: &str) {
         assert_eq!(hash.as_bytes(), &hex_bytes(hex)[..]);
     }
 
     #[test]
     fn leaf_hash() {
         check_hash(
-            Hash::from_leaf(&[]),
+            &Hash::from_leaf(&[]),
             "5187b7a8021bf4f2c004ea3a54cfece1754f11c7624d2363c7f4cf4fddd1441e",
         );
         check_hash(
-            Hash::from_leaf(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            &Hash::from_leaf(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
             "e1001bb0bb9322b6b202b2f737dc12181b11727168d33ca48ffe361c66cd1abe",
         );
     }
@@ -679,11 +684,11 @@ mod tests {
         let node1 = Node::new(0, Hash::from_leaf(d1).as_bytes().to_vec(), d1.len() as u64);
         let node2 = Node::new(1, Hash::from_leaf(d2).as_bytes().to_vec(), d2.len() as u64);
         check_hash(
-            Hash::from_hashes(&node1, &node2),
+            &Hash::from_hashes(&node1, &node2),
             "6fac58578fa385f25a54c0637adaca71fdfddcea885d561f33d80c4487149a14",
         );
         check_hash(
-            Hash::from_hashes(&node2, &node1),
+            &Hash::from_hashes(&node2, &node1),
             "6fac58578fa385f25a54c0637adaca71fdfddcea885d561f33d80c4487149a14",
         );
     }
@@ -695,11 +700,11 @@ mod tests {
         let node1 = Node::new(0, Hash::from_leaf(d1).as_bytes().to_vec(), d1.len() as u64);
         let node2 = Node::new(1, Hash::from_leaf(d2).as_bytes().to_vec(), d2.len() as u64);
         check_hash(
-            Hash::from_roots(&[&node1, &node2]),
+            &Hash::from_roots(&[&node1, &node2]),
             "2d117e0bb15c6e5236b6ce764649baed1c41890da901a015341503146cc20bcd",
         );
         check_hash(
-            Hash::from_roots(&[&node2, &node1]),
+            &Hash::from_roots(&[&node2, &node1]),
             "9826c8c2d28fc309cce73a4b6208e83e5e4b0433d2369bfbf8858272153849f1",
         );
     }
@@ -728,7 +733,7 @@ mod tests {
     fn hash_leaf() {
         let data = b"hello world";
         check_hash(
-            Hash::data(data),
+            &Hash::data(data),
             "9f1b578fd57a4df015493d2886aec9600eef913c3bb009768c7f0fb875996308",
         );
     }
@@ -740,7 +745,7 @@ mod tests {
         let node1 = Node::new(0, Hash::data(data).as_bytes().to_vec(), len);
         let node2 = Node::new(1, Hash::data(data).as_bytes().to_vec(), len);
         check_hash(
-            Hash::parent(&node1, &node2),
+            &Hash::parent(&node1, &node2),
             "3ad0c9b58b771d1b7707e1430f37c23a23dd46e0c7c3ab9c16f79d25f7c36804",
         );
     }
@@ -751,7 +756,7 @@ mod tests {
         let node1 = Node::new(3, hash.to_vec(), 11);
         let node2 = Node::new(9, hash.to_vec(), 2);
         check_hash(
-            Hash::tree(&[&node1, &node2]),
+            &Hash::tree(&[&node1, &node2]),
             "0e576a56b478cddb6ffebab8c494532b6de009466b2e9f7af9143fc54b9eaa36",
         );
     }
