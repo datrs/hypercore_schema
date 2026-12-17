@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Removed
+
+
+
+## [0.4.0] - 2026-12-17
+
+### Added
+
 - `Manifest`, `ManifestSigner`, `Prologue` and `DEFAULT_NAMESPACE`, moved here from `hypercore` so
   that `hypercore-protocol` messages can carry manifests.
 
@@ -59,7 +69,8 @@ Add initial code from Hypercore
 ### Removed
 
 <!-- next-url -->
-[Unreleased]: https://github.com/cowlicks/hypercore_schema/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/cowlicks/hypercore_schema/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/cowlicks/hypercore_schema/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/cowlicks/hypercore_schema/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/cowlicks/hypercore_schema/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/cowlicks/hypercore_schema/compare/v0.1.0...v0.1.0
